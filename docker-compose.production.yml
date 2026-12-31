@@ -85,8 +85,8 @@ services:
     env_file:
       - .env.production
     environment:
-      APP_ENV: production
-      DATA_BACKEND: postgres
+  APP_ENV: ${APP_ENV:-production}
+  DATA_BACKEND: postgres
       LOCAL_ADMIN_MODE: "false"
       DATA_DIR: /migration-data
     command: ["python", "migrate_json_to_postgres.py", "--data-dir", "/migration-data", "--backup-dir", "/migration-backup"]
