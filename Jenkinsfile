@@ -10,68 +10,87 @@ pipeline {
     }
 
     environment {
-        IMAGE_TAG = "build-${BUILD_NUMBER}"
-        COMPOSE_PARALLEL_LIMIT = '1'
-        COMPOSE = 'docker compose --env-file /opt/ecom/.env.production -f docker-compose.ec2.yml'
+        DEPLOY_ROOT = '/opt/streetlane'
     }
 
     stages {
 
-        stage('Validate Configuration') {
+        stage('Sync Production Files') {
             steps {
                 sh '''
-                    docker compose version
-                    git log -1 --oneline
-                    $COMPOSE config --quiet
+                    set -euo pipefail
+
+                    rsync -a \
+                        --exclude='.git/' \
+                        --exclude='node_modules/' \
+                        --exclude='.venv/' \
+                        --exclude='__pycache__/' \
+                        --exclude='.env.production' \
+                        --exclude='deploy/certs/' \
+                        --exclude='deploy/letsencrypt/' \
+                        --exclude='deploy/certbot-webroot/' \
+                        --exclude='backups/' \
+                        ./ "$DEPLOY_ROOT"/
+
+                    cd "$DEPLOY_ROOT"
+                    echo "Production files synchronized."
                 '''
             }
         }
 
-        stage('Build Backend') {
+        stage('Validate Configuration') {
             steps {
-                sh '$COMPOSE build backend'
+                sh '''
+                    set -euo pipefail
+                    cd "$DEPLOY_ROOT"
+
+                    docker compose version
+
+                    docker compose \
+                        --env-file .env.production \
+                        -f docker-compose.production.yml \
+                        config --quiet
+
+                    echo "Production configuration valid."
+                '''
             }
         }
 
-        stage('Build Frontend') {
+        stage('Build and Deploy') {
             steps {
-                sh '$COMPOSE build frontend'
-            }
-        }
+                sh '''
+                    set -euo pipefail
+                    cd "$DEPLOY_ROOT"
 
-        stage('Start PostgreSQL') {
-            steps {
-                sh '$COMPOSE up -d --wait --wait-timeout 120 postgres'
-            }
-        }
-
-        stage('Database Migration') {
-            steps {
-                sh '$COMPOSE run --rm --no-deps backend alembic upgrade head'
-            }
-        }
-
-        stage('Deploy Application') {
-            steps {
-                sh '$COMPOSE up -d --wait --wait-timeout 240 backend frontend'
+                    bash deploy/scripts/deploy.sh "build-${BUILD_NUMBER}"
+                '''
             }
         }
 
         stage('Verify Deployment') {
             steps {
                 sh '''
-                    $COMPOSE ps
+                    set -euo pipefail
+                    cd "$DEPLOY_ROOT"
+
+                    docker compose \
+                        --env-file .env.production \
+                        -f docker-compose.production.yml \
+                        ps
 
                     curl -fsS --retry 15 \
                         --retry-all-errors \
                         --retry-delay 3 \
                         --max-time 10 \
-                        http://localhost:8084/api/health
+                        http://localhost/healthz
 
-                    curl -fsS -o /dev/null \
-                        http://localhost:8084/
+                    curl -fsS --retry 15 \
+                        --retry-all-errors \
+                        --retry-delay 3 \
+                        --max-time 10 \
+                        http://localhost/api/health
 
-                    echo "E-COM deployed successfully!"
+                    echo "StreetLane deployment successful!"
                 '''
             }
         }
@@ -79,12 +98,18 @@ pipeline {
 
     post {
         success {
-            echo 'E-COM deployment successful!'
+            echo 'StreetLane deployment successful!'
         }
 
         failure {
-            echo 'E-COM deployment failed!'
-            sh '$COMPOSE ps || true'
+            echo 'StreetLane deployment failed!'
+            sh '''
+                cd /opt/streetlane
+                docker compose \
+                    --env-file .env.production \
+                    -f docker-compose.production.yml \
+                    ps || true
+            '''
         }
     }
 }
