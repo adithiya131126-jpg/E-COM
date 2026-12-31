@@ -1,4 +1,4 @@
-```yaml
+
 name: streetlane-production
 
 services:
@@ -102,4 +102,3 @@ services:
 networks:
   app-private:
     driver: bridge
-```
