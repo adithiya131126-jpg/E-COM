@@ -1,4 +1,4 @@
-```bash
+
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -42,4 +42,4 @@ COMPOSE=(docker compose --env-file .env.production -f docker-compose.production.
 "${COMPOSE[@]}" run --rm backend alembic upgrade head
 "${COMPOSE[@]}" up -d --remove-orphans
 "${COMPOSE[@]}" ps
-```
+
