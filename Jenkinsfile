@@ -20,7 +20,7 @@ pipeline {
                 sh '''
                     set -euo pipefail
 
-                    rsync -a \
+                    rsync -rlt \
                         --exclude='.git/' \
                         --exclude='node_modules/' \
                         --exclude='.venv/' \
